@@ -1,0 +1,28 @@
+{
+  "formatVersion" : 1,
+  "author": "Kacper",
+  "frames" : [
+    "electric_critter_000.png",
+    "electric_critter_015.png",
+    "electric_critter_030.png",
+    "electric_critter_050.png",
+    "electric_critter_070.png",
+    "electric_critter_085.png",
+    "electric_critter_100.png"
+  ],
+  "framesPerformance" : [
+    "fire_drake_000.png",
+    "fire_drake_015.png",
+    "fire_drake_030.png",
+    "fire_drake_050.png",
+    "fire_drake_070.png",
+    "fire_drake_085.png",
+    "fire_drake_100.png"
+  ],
+  "size" : {
+    "width": 203,
+    "height": 157
+  },
+  "mixedImages" : "allow",
+  "name" : "Companion"
+}

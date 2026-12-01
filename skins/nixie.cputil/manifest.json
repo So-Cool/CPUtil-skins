@@ -1,0 +1,31 @@
+{
+  "formatVersion" : 1,
+  "author": "Kacper",
+  "frames" : [
+    "nixie_x_000.png",
+    "nixie_x_025.png",
+    "nixie_x_050.png",
+    "nixie_x_075.png",
+    "nixie_x_100.png"
+  ],
+  "framesEfficiency" : [
+    "nixie_e_000.png",
+    "nixie_e_025.png",
+    "nixie_e_050.png",
+    "nixie_e_075.png",
+    "nixie_e_100.png"
+  ],
+  "framesPerformance" : [
+    "nixie_p_000.png",
+    "nixie_p_025.png",
+    "nixie_p_050.png",
+    "nixie_p_075.png",
+    "nixie_p_100.png"
+  ],
+  "size" : {
+    "width": 109.5,
+    "height": 217.5
+  },
+  "mixedImages" : "allow",
+  "name" : "Nixie (ext)"
+}

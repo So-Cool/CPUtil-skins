@@ -1,0 +1,36 @@
+{
+  "formatVersion" : 1,
+  "author": "Kacper",
+  "frames" : [
+    "v_000.png",
+    "v_010.png",
+    "v_020.png",
+    "v_030.png",
+    "v_040.png",
+    "v_050.png",
+    "v_060.png",
+    "v_070.png",
+    "v_080.png",
+    "v_090.png",
+    "v_100.png"
+  ],
+  "framesPerformance" : [
+    "g_000.png",
+    "g_010.png",
+    "g_020.png",
+    "g_030.png",
+    "g_040.png",
+    "g_050.png",
+    "g_060.png",
+    "g_070.png",
+    "g_080.png",
+    "g_090.png",
+    "g_100.png"
+  ],
+  "size" : {
+    "width": 107,
+    "height": 340
+  },
+  "mixedImages" : "allow",
+  "name" : "Superhero"
+}

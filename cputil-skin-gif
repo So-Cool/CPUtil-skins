@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# Makes an animated GIF of a CPUtil skin (a .cputil folder), going through its
+# images like the previews of the Skins pane. Needs ImageMagick 7 and jq.
+
+set -euo pipefail
+
+usage() {
+	cat <<'EOF'
+Usage: cputil-skin-gif [options] <skin.cputil> [output.gif]
+
+Makes an animated GIF going through the images of a skin, from the lowest load
+to the highest one. The output defaults to <skin name>.gif.
+
+Options:
+  -m, --mode MODE        How images follow each other, as the Mixed Images
+                         setting: skin (the skin's mixedImages, the default),
+                         allow (continuous blend), transitions (hold, then
+                         cross-fade) or disallow (hold, then cut)
+  -t, --transition SECS  Duration of each cross-fade (default: 1 with allow,
+                         0.5 with transitions)
+  -H, --hold SECS        How long each image stays (default: 0 with allow,
+                         1 otherwise)
+  -f, --frames SET       main, efficiency or performance (default: main); a
+                         set the skin does not have falls back to main
+  -q, --sequence SEQ     updown (up then down, the default) or up (back to
+                         the first image after the last one)
+  -s, --scale FACTOR     Scale of the images (default: 1, their pixel size)
+  -w, --width PIXELS     Width of the GIF; overrides --scale
+  -b, --background COLOR Background colour (default: transparent). GIF
+                         transparency is on or off per pixel, so soft edges
+                         and glows look best on the colour of the page
+  -r, --fps N            Frames per second of the cross-fades (default: 15,
+                         at most 50)
+  -c, --colors N         Colours per frame, at most 256 (default: 256)
+  -l, --loop N           Times to play, 0 for ever (default: 0)
+  -h, --help             Show this help
+
+Example:
+  cputil-skin-gif -b '#0d1117' -w 120 skins/nixie.cputil gifs/nixie.gif
+EOF
+}
+
+die() { echo "cputil-skin-gif: $*" >&2; exit 1; }
+
+mode=skin transition= hold= frame_set=main sequence=updown scale=1 width= background= fps=15 colors=256 loop=0
+args=()
+while (($#)); do
+	case $1 in
+		-m|--mode)       mode=${2:?}; shift 2 ;;
+		-t|--transition) transition=${2:?}; shift 2 ;;
+		-H|--hold)       hold=${2:?}; shift 2 ;;
+		-f|--frames)     frame_set=${2:?}; shift 2 ;;
+		-q|--sequence)   sequence=${2:?}; shift 2 ;;
+		-s|--scale)      scale=${2:?}; shift 2 ;;
+		-w|--width)      width=${2:?}; shift 2 ;;
+		-b|--background) background=${2:?}; shift 2 ;;
+		-r|--fps)        fps=${2:?}; shift 2 ;;
+		-c|--colors)     colors=${2:?}; shift 2 ;;
+		-l|--loop)       loop=${2:?}; shift 2 ;;
+		-h|--help)       usage; exit 0 ;;
+		--)              shift; args+=("$@"); break ;;
+		-*)              die "unknown option $1 (see --help)" ;;
+		*)               args+=("$1"); shift ;;
+	esac
+done
+((${#args[@]} >= 1 && ${#args[@]} <= 2)) || { usage >&2; exit 1; }
+
+command -v magick >/dev/null || die "ImageMagick 7 is needed (brew install imagemagick)"
+command -v jq >/dev/null     || die "jq is needed (brew install jq)"
+
+skin=${args[0]%/}
+manifest="$skin/manifest.json"
+[[ -f $manifest ]] || die "no manifest.json in $skin"
+# jq reads plain JSON only: a manifest with comments or trailing commas fails here.
+jq empty "$manifest" 2>/dev/null || die "$manifest is not plain JSON (comments and trailing commas are not supported)"
+
+is_number() { [[ $1 =~ ^[0-9]*\.?[0-9]+$ ]]; }
+case $frame_set in
+	main)        key=frames ;;
+	efficiency)  key=framesEfficiency ;;
+	performance) key=framesPerformance ;;
+	*)           die "--frames must be main, efficiency or performance" ;;
+esac
+[[ $sequence == updown || $sequence == up ]] || die "--sequence must be updown or up"
+for value in "$scale" "$fps" "$colors" "$loop" ${transition:+"$transition"} ${hold:+"$hold"} ${width:+"$width"}; do
+	is_number "$value" || die "not a number: $value"
+done
+((fps >= 1 && fps <= 50)) || die "--fps must be between 1 and 50"
+
+if [[ $mode == skin ]]; then
+	mode=$(jq -r '.mixedImages // "transitions"' "$manifest")
+fi
+case $mode in
+	allow)       : "${hold:=0}" "${transition:=1}" ;;
+	transitions) : "${hold:=1}" "${transition:=0.5}" ;;
+	disallow)    : "${hold:=1}"; transition=0 ;;
+	*)           die "--mode must be skin, allow, transitions or disallow" ;;
+esac
+
+name=$(jq -r '.name // empty' "$manifest")
+output=${args[1]:-${name:-$(basename "${skin%.cputil}")}.gif}
+
+files=()
+while IFS= read -r file; do files+=("$file"); done < <(jq -r --arg key "$key" '(.[$key] // .frames)[]' "$manifest")
+((${#files[@]} > 0)) || die "the skin has no frames"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# Same canvas for every image (smaller ones are centred, as in the app), then
+# scaled, then on the background if any.
+canvas=$(for file in "${files[@]}"; do magick identify -format '%w %h\n' "$skin/$file[0]"; done \
+	| awk '$1 > w {w = $1} $2 > h {h = $2} END {print w "x" h}')
+resize=$([[ -n $width ]] && echo "${width}x" || echo "$(awk "BEGIN{print $scale * 100}")%")
+for i in "${!files[@]}"; do
+	magick "$skin/${files[$i]}[0]" -background none -gravity center -extent "$canvas" -resize "$resize" \
+		${background:+-background "$background" -flatten} "PNG32:$work/image-$i.png"
+done
+
+# The images shown in turn, before going back to the first one.
+count=${#files[@]}
+order=($(seq 0 $((count - 1))))
+[[ $sequence == updown ]] && ((count > 2)) && order+=($(seq $((count - 2)) -1 1))
+
+tick=$(awk "BEGIN{print int(100 / $fps + 0.5)}")                  # in 1/100 s, as GIF delays
+fade_steps=$(awk "BEGIN{print int($transition * $fps + 0.5) - 1}") # images between two images
+hold_delay=$(awk "BEGIN{d = int($hold * 100 + 0.5); print (d < $tick ? $tick : d)}")
+
+frames=()
+n=0
+for ((k = 0; k < ${#order[@]}; k++)); do
+	from=${order[$k]} to=${order[$(((k + 1) % ${#order[@]}))]}
+	frames+=(-delay "$hold_delay" "$work/image-$from.png")
+	((count > 1 && fade_steps > 0)) || continue
+	magick "$work/image-$from.png" "$work/image-$to.png" -morph "$fade_steps" "PNG32:$work/fade-$n-%03d.png"
+	# The first and last images of the morph are the images themselves.
+	for ((s = 1; s <= fade_steps; s++)); do
+		frames+=(-delay "$tick" "$(printf '%s/fade-%d-%03d.png' "$work" "$n" "$s")")
+	done
+	n=$((n + 1))
+done
+
+magick -dispose background "${frames[@]}" -loop "$loop" \
+	${background:+-background "$background"} -colors "$colors" -layers Optimize "$output"
+
+echo "$output: $(magick identify -format '%wx%h' "$output[0]"), $(magick identify "$output" | wc -l | tr -d ' ') frames, mode $mode, $(du -h "$output" | cut -f1 | tr -d ' ')"
